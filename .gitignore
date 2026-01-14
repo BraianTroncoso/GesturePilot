@@ -1,0 +1,86 @@
+# =============================================================================
+# Python
+# =============================================================================
+
+# Bytecode compilado
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Archivos de caché de pytest
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Archivos de distribución
+dist/
+build/
+*.egg-info/
+*.egg
+
+# Entorno virtual - NUNCA subir a git
+.venv/
+venv/
+ENV/
+
+# MyPy cache
+.mypy_cache/
+
+# Ruff cache
+.ruff_cache/
+
+# =============================================================================
+# Configuración local
+# =============================================================================
+
+# Variables de entorno (pueden contener secretos)
+.env
+.env.local
+.env.*.local
+
+# Archivos de log
+*.log
+logs/
+
+# =============================================================================
+# IDEs y Editores
+# =============================================================================
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# PyCharm
+.idea/
+
+# Vim
+*.swp
+*.swo
+
+# =============================================================================
+# Sistema Operativo
+# =============================================================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Linux
+*~
+
+# =============================================================================
+# Proyecto específico
+# =============================================================================
+
+# Archivos de calibración de usuario
+calibration/
+*.calibration.json
+
+# Capturas de debug
+debug_captures/

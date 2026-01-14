@@ -1,0 +1,151 @@
+# ============================================================================
+# pyproject.toml - Configuración central del proyecto GesturePilot
+# ============================================================================
+# Este archivo define TODO sobre tu paquete Python:
+# - Metadatos (nombre, versión, autor)
+# - Dependencias (qué instalar)
+# - Cómo construirlo
+# - Configuración de herramientas
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# [build-system] - ¿Cómo se construye el paquete?
+# ----------------------------------------------------------------------------
+# Usamos "hatchling" como backend de build. Es moderno, rápido y simple.
+# Alternativas: setuptools (viejo), poetry (más opinado), flit (minimalista)
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# ----------------------------------------------------------------------------
+# [project] - Metadatos del proyecto
+# ----------------------------------------------------------------------------
+[project]
+name = "gesture-pilot"
+version = "0.1.0"
+description = "Control Claude Code with hand gestures - Program standing up, no keyboard needed"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+
+# Palabras clave para PyPI (si algún día lo publicas)
+keywords = ["mcp", "gestures", "claude", "mediapipe", "voice-control"]
+
+# Clasificadores estándar de PyPI
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+
+# ----------------------------------------------------------------------------
+# Dependencias principales - Lo que NECESITA tu proyecto para funcionar
+# ----------------------------------------------------------------------------
+dependencies = [
+    # === MCP (Model Context Protocol) ===
+    # El SDK oficial para crear servidores MCP que Claude Code consume
+    "mcp>=1.0.0",
+
+    # === Visión por Computadora ===
+    # OpenCV: Captura de cámara y procesamiento de imágenes
+    "opencv-python>=4.8.0",
+    # MediaPipe: Detección de manos y landmarks (de Google)
+    # El código soporta tanto la API legacy (mp.solutions) como la nueva (mp.tasks)
+    "mediapipe>=0.10.0",
+    # NumPy: Operaciones con arrays (MediaPipe lo necesita)
+    "numpy>=1.24.0",
+
+    # === Configuración y Validación ===
+    # Pydantic: Validación de datos con tipos. MUY útil para configuración
+    "pydantic>=2.0.0",
+    # Pydantic-settings: Carga configuración desde .env y variables de entorno
+    "pydantic-settings>=2.0.0",
+
+    # === Utilidades ===
+    # Loguru: Logging bonito y fácil (mejor que el logging estándar)
+    "loguru>=0.7.0",
+
+    # === Voice Mode ===
+    # SoundDevice: Captura de audio desde micrófono
+    "sounddevice>=0.4.6",
+    # Faster-Whisper: Transcripción de voz local (sin API key)
+    "faster-whisper>=1.0.0",
+]
+
+# ----------------------------------------------------------------------------
+# Dependencias opcionales - Para desarrollo, testing, etc.
+# Se instalan con: pip install -e ".[dev]"
+# ----------------------------------------------------------------------------
+[project.optional-dependencies]
+dev = [
+    # Testing
+    "pytest>=7.0.0",
+    "pytest-asyncio>=0.21.0",  # Para testear código async
+    "pytest-cov>=4.0.0",       # Cobertura de tests
+
+    # Linting y formateo
+    "ruff>=0.1.0",             # Linter + formatter ultra-rápido
+
+    # Type checking
+    "mypy>=1.0.0",
+
+    # Para desarrollo interactivo
+    "ipython>=8.0.0",
+]
+
+# ----------------------------------------------------------------------------
+# Scripts - Comandos que se instalan en el sistema
+# ----------------------------------------------------------------------------
+# Después de instalar, podrás ejecutar: gesture-pilot
+# Esto ejecutará la función main() de gesture_pilot.server
+[project.scripts]
+gesture-pilot = "gesture_pilot.server:main"
+
+# ----------------------------------------------------------------------------
+# [tool.hatch] - Configuración específica de Hatch
+# ----------------------------------------------------------------------------
+# Le dice a Hatch dónde está el código fuente
+[tool.hatch.build.targets.wheel]
+packages = ["src/gesture_pilot"]
+
+# ----------------------------------------------------------------------------
+# [tool.pytest] - Configuración de pytest
+# ----------------------------------------------------------------------------
+[tool.pytest.ini_options]
+# Dónde buscar tests
+testpaths = ["tests"]
+# Modo asyncio para tests async
+asyncio_mode = "auto"
+# Opciones por defecto al correr pytest
+addopts = "-v --tb=short"
+
+# ----------------------------------------------------------------------------
+# [tool.ruff] - Configuración del linter/formatter
+# ----------------------------------------------------------------------------
+[tool.ruff]
+# Longitud máxima de línea
+line-length = 100
+# Versión de Python objetivo
+target-version = "py310"
+
+[tool.ruff.lint]
+# Reglas a habilitar:
+# E = errores de pycodestyle
+# F = errores de pyflakes
+# I = ordenamiento de imports
+# UP = sugerencias para Python moderno
+select = ["E", "F", "I", "UP"]
+
+# ----------------------------------------------------------------------------
+# [tool.mypy] - Configuración del type checker
+# ----------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.10"
+warn_return_any = true
+warn_unused_ignores = true
+# Modo estricto pero no tanto que sea molesto
+strict = false
