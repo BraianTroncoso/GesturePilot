@@ -44,6 +44,7 @@ from gesture_pilot.gesture import (
     HandDetector,
     HandDetection,
 )
+from gesture_pilot.integration.tts import get_jarvis
 from gesture_pilot.state import (
     State,
     StateMachine,
@@ -193,6 +194,10 @@ class GesturePilotController:
         # Para el preview
         self._current_frame: np.ndarray | None = None
         self._current_gesture = GestureType.NONE
+
+        # Jarvis TTS - saludo inicial
+        self._first_greeting = True  # Para saludar solo la primera vez
+        self._jarvis = get_jarvis()
 
         logger.info(
             f"GesturePilotController initialized "
@@ -377,6 +382,19 @@ class GesturePilotController:
         # Iniciar grabación cuando entramos a LISTENING
         if new == State.LISTENING and old != State.PAUSED:
             logger.info("🎤 Starting voice recording with VAD...")
+
+            # Saludo de Jarvis la primera vez (en thread separado)
+            if self._first_greeting:
+                self._first_greeting = False
+                def _greet():
+                    try:
+                        logger.info("🎩 Jarvis greeting...")
+                        self._jarvis.speak("Hola señor Stark, en qué puedo ayudarlo", block=True)
+                    except Exception as e:
+                        logger.error(f"Jarvis greeting failed: {e}")
+                threading.Thread(target=_greet, daemon=True).start()
+                time.sleep(0.1)  # Pequeña pausa para que el audio inicie
+
             # Configurar callback de silencio para auto-procesar
             self._voice_mode._recorder.on_silence = self._on_silence_detected
             self._voice_mode.start_recording()
@@ -749,6 +767,16 @@ class GesturePilotController:
 
             # Notificar gesto
             self._notify_gesture(state.held_gesture)
+
+            # THUMBS_DOWN = Cancelar todo (desde cualquier estado)
+            if state.held_gesture == GestureType.THUMBS_DOWN:
+                logger.info("👎 THUMBS DOWN - Canceling operation...")
+                if self._voice_mode and self._voice_mode.is_recording:
+                    self._voice_mode._recorder.on_silence = None
+                    self._voice_mode.stop_recording()
+                self._jarvis.cancelled()
+                self._state_machine.reset()
+                return
 
             # Procesar en máquina de estados si es válido
             if state.held_gesture in self._state_machine.valid_gestures:

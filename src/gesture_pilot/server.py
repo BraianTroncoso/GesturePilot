@@ -222,6 +222,25 @@ async def list_tools() -> list[Tool]:
                 "required": [],
             },
         ),
+        Tool(
+            name="jarvis_speak",
+            description=(
+                "Make Jarvis speak a message aloud using text-to-speech. "
+                "Use this to give voice responses to the user. "
+                "The voice is a Spanish male voice similar to Jarvis from Iron Man. "
+                "Keep messages concise (1-2 sentences) for best experience."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "message": {
+                        "type": "string",
+                        "description": "The message for Jarvis to speak aloud",
+                    },
+                },
+                "required": ["message"],
+            },
+        ),
     ]
 
 
@@ -254,6 +273,7 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
             "get_available_gestures": handle_get_available_gestures,
             "get_state_flow": handle_get_state_flow,
             "submit_voice_prompt": handle_submit_voice_prompt,
+            "jarvis_speak": lambda: handle_jarvis_speak(arguments.get("message", "")),
         }
 
         handler = handlers.get(name)
@@ -544,6 +564,42 @@ async def handle_submit_voice_prompt() -> dict[str, Any]:
     }
 
 
+async def handle_jarvis_speak(message: str) -> dict[str, Any]:
+    """
+    Hace que Jarvis hable un mensaje en voz alta.
+    """
+    if not message or not message.strip():
+        return {
+            "success": False,
+            "error": "No message provided",
+        }
+
+    try:
+        from gesture_pilot.integration.tts import get_jarvis
+
+        jarvis = get_jarvis()
+        # Hablar en un thread separado para no bloquear
+        import threading
+
+        def _speak():
+            jarvis.speak(message, block=True)
+
+        thread = threading.Thread(target=_speak, daemon=True)
+        thread.start()
+
+        return {
+            "success": True,
+            "message": message,
+            "status": "speaking",
+        }
+    except Exception as e:
+        logger.error(f"Jarvis speak error: {e}")
+        return {
+            "success": False,
+            "error": str(e),
+        }
+
+
 # =============================================================================
 # Función principal
 # =============================================================================
@@ -591,8 +647,8 @@ def main() -> int:
     Returns:
         Código de salida (0 = éxito, 1+ = error)
     """
-    # Iniciar watchdog para auto-terminar si Claude Code cierra
-    _start_parent_watchdog()
+    # Watchdog desactivado temporalmente para debug
+    # _start_parent_watchdog()
 
     logger.info(f"Starting GesturePilot v{__version__}")
     logger.info(f"Camera index: {settings.camera_index}")
