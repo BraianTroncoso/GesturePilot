@@ -84,3 +84,18 @@ calibration/
 
 # Capturas de debug
 debug_captures/
+
+# Archivos temporales de voz/prompt
+gesture_prompt.txt
+*.wav
+*.mp3
+
+# Modelos descargados (grandes)
+models/piper/*.onnx
+models/piper/*.onnx.json
+
+# Windows venv
+.venv-win/
+
+# Experiments (dev tests - not for production)
+experiments/
