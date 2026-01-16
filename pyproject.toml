@@ -22,7 +22,7 @@ build-backend = "hatchling.build"
 # ----------------------------------------------------------------------------
 [project]
 name = "gesture-pilot"
-version = "0.1.0"
+version = "0.2.0"
 description = "Control Claude Code with hand gestures - Program standing up, no keyboard needed"
 readme = "README.md"
 license = "MIT"
@@ -95,6 +95,22 @@ dev = [
 
     # Para desarrollo interactivo
     "ipython>=8.0.0",
+]
+
+# Funcionalidades extra de Jarvis Assistant
+jarvis = [
+    # Hotkeys globales (Windows)
+    "keyboard>=0.13.5",
+    # Wake word detection ("Hey Jarvis")
+    "openwakeword>=0.6.0",
+    # Auto-envío de prompts
+    "pyautogui>=0.9.54",
+    "pyperclip>=1.8.2",
+]
+
+# Todo incluido
+all = [
+    "gesture-pilot[dev,jarvis]",
 ]
 
 # ----------------------------------------------------------------------------

@@ -46,6 +46,8 @@ class JarvisTTS:
         self._voice = None
         self._lock = threading.Lock()
         self._initialized = False
+        self._is_speaking = False
+        self._stop_requested = False
 
         logger.info(f"JarvisTTS initialized with model: {model_name}")
 
@@ -111,6 +113,22 @@ class JarvisTTS:
             logger.error(f"Failed to synthesize: {e}")
             return None
 
+    def stop(self) -> None:
+        """Stop current speech immediately."""
+        if self._is_speaking:
+            try:
+                import sounddevice as sd
+                self._stop_requested = True
+                sd.stop()
+                logger.info("🔊 Speech interrupted")
+            except Exception as e:
+                logger.error(f"Failed to stop speech: {e}")
+
+    @property
+    def is_speaking(self) -> bool:
+        """True if currently speaking."""
+        return self._is_speaking
+
     def speak(self, text: str, block: bool = True) -> bool:
         """
         Speak text aloud using Piper TTS.
@@ -125,7 +143,13 @@ class JarvisTTS:
         if not text or not text.strip():
             return False
 
+        # Stop any current speech
+        if self._is_speaking:
+            self.stop()
+
         def _speak():
+            self._is_speaking = True
+            self._stop_requested = False
             try:
                 import sounddevice as sd
                 import numpy as np
@@ -147,13 +171,18 @@ class JarvisTTS:
                 logger.info(f"🔊 Speaking: '{text[:50]}...'")
                 sd.play(audio_float, sample_rate)
                 sd.wait()
-                logger.info("🔊 Speech finished")
+
+                if not self._stop_requested:
+                    logger.info("🔊 Speech finished")
 
                 return True
 
             except Exception as e:
                 logger.error(f"Failed to speak: {e}")
                 return False
+            finally:
+                self._is_speaking = False
+                self._stop_requested = False
 
         if block:
             return _speak()

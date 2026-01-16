@@ -1,477 +1,262 @@
-# GesturePilot
+# GesturePilot - Technical Documentation
 
-### Control Claude Code con gestos de mano - Programa de pie, sin tocar el teclado
+## Jarvis Voice Control for Claude Code
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![MCP Compatible](https://img.shields.io/badge/MCP-Compatible-green.svg)](https://modelcontextprotocol.io/)
+> Version 0.2.1 | "Hey Jarvis" Edition
 
 ---
 
-## El Problema
+## Overview
 
-Programar sentado 8+ horas al día es dañino. Quieres:
-- Trabajar de pie frente a una pantalla grande
-- Dictar código mientras caminas por tu oficina
-- Activar comandos de voz sin tocar el teclado
-- Una experiencia más natural de "conversación" con tu IA
+GesturePilot is an MCP server that enables voice control for Claude Code. The system uses:
 
-**VoiceMode MCP** ya resuelve la parte de voz, pero necesitas tus manos en el teclado para activarlo.
-
----
-
-## La Solución: GesturePilot
-
-Un MCP server que detecta gestos de mano via cámara para controlar Claude Code y otros MCPs de voz.
-
-```
-     Tu Mano                    GesturePilot                  Claude Code
-    ┌───────┐                   ┌──────────┐                  ┌──────────┐
-    │  ✋   │ ──detecta gesto─→ │  trigger │ ──activa voz──→ │  input   │
-    │  ✊   │                   │  MCP     │                  │  prompt  │
-    │  👍   │                   │  server  │                  │          │
-    └───────┘                   └──────────┘                  └──────────┘
-```
-
-**No reinventamos la rueda**: GesturePilot se integra con VoiceMode MCP existente para la parte de voz.
+- **Wake Word Detection**: "Hey Jarvis" (Whisper-based, multiple variants)
+- **Hotkey Activation**: Ctrl+Shift+G
+- **Presence Detection**: Camera-based face detection
+- **Voice Transcription**: Faster-Whisper (local)
+- **Conversation Mode**: Continuous listening without repeating wake word
+- **TTS Interruption**: Stop speaking when user talks
 
 ---
 
-## Arquitectura del Sistema
-
-### Vista General
+## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              USUARIO                                         │
-│                         (de pie, gesticulando)                              │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                    │
-                    ┌───────────────┴───────────────┐
-                    ▼                               ▼
-            ┌─────────────┐                 ┌─────────────┐
-            │   CÁMARA    │                 │  MICRÓFONO  │
-            │   (USB/Web) │                 │             │
-            └─────────────┘                 └─────────────┘
-                    │                               │
-                    ▼                               ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                          GESTURE PILOT MCP                                   │
-│  ┌────────────────────────────────────────────────────────────────────────┐ │
-│  │                         GESTURE ENGINE                                  │ │
-│  │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐                 │ │
-│  │  │   OpenCV     │  │  MediaPipe   │  │   Gesture    │                 │ │
-│  │  │   Camera     │→ │   Hands      │→ │   Classifier │                 │ │
-│  │  │   Capture    │  │   Detection  │  │              │                 │ │
-│  │  └──────────────┘  └──────────────┘  └──────────────┘                 │ │
-│  └────────────────────────────────────────────────────────────────────────┘ │
-│                                    │                                         │
-│                                    ▼                                         │
-│  ┌────────────────────────────────────────────────────────────────────────┐ │
-│  │                         STATE MACHINE                                   │ │
-│  │                                                                         │ │
-│  │    ┌─────────┐    ✋     ┌──────────┐    ✊     ┌───────────┐          │ │
-│  │    │  IDLE   │ ────────→ │ LISTENING│ ────────→ │ PROCESSING│          │ │
-│  │    └─────────┘           └──────────┘           └───────────┘          │ │
-│  │         ▲                                              │               │ │
-│  │         │                    👍 / 👎                   │               │ │
-│  │         └──────────────────────────────────────────────┘               │ │
-│  └────────────────────────────────────────────────────────────────────────┘ │
-│                                    │                                         │
-│                                    ▼                                         │
-│  ┌────────────────────────────────────────────────────────────────────────┐ │
-│  │                         MCP TOOLS                                       │ │
-│  │  • get_gesture_state()     • trigger_action()                          │ │
-│  │  • start_voice_mode()      • stop_voice_mode()                         │ │
-│  │  • confirm_command()       • cancel_command()                          │ │
-│  │  • get_available_gestures()                                            │ │
-│  └────────────────────────────────────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-                    ┌───────────────┴───────────────┐
-                    ▼                               ▼
-┌─────────────────────────────┐     ┌─────────────────────────────┐
-│       VOICEMODE MCP         │     │        CLAUDE CODE          │
-│   (maneja STT/TTS)          │     │    (recibe comandos)        │
-│   github.com/mbailey/       │     │                             │
-│   voicemode                 │     │                             │
-└─────────────────────────────┘     └─────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│                      GesturePilot v0.2.1                         │
+│                                                                  │
+│   ┌──────────────────────────────────────────────────────────┐  │
+│   │                     MCP Server                            │  │
+│   │                    (server.py)                            │  │
+│   │                                                           │  │
+│   │   Tools:                                                  │  │
+│   │   • start_gesture_detection    • submit_voice_prompt     │  │
+│   │   • stop_gesture_detection     • jarvis_speak            │  │
+│   │   • get_gesture_state          • gesture_health_check    │  │
+│   │                                                           │  │
+│   │   Cleanup: signal handlers + atexit for proper shutdown  │  │
+│   └──────────────────────────────────────────────────────────┘  │
+│                              │                                   │
+│                              ▼                                   │
+│   ┌──────────────────────────────────────────────────────────┐  │
+│   │                   JarvisAssistant                         │  │
+│   │                    (jarvis.py)                            │  │
+│   │                                                           │  │
+│   │   States: INACTIVE → IDLE → LISTENING → PROCESSING       │  │
+│   │   Conversation Mode: 30s timeout, exit phrases           │  │
+│   │                                                           │  │
+│   │   Components:                                             │  │
+│   │   ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐       │  │
+│   │   │ Camera  │ │Presence │ │WakeWord │ │ Hotkey  │       │  │
+│   │   │         │ │Detector │ │Detector │ │ Handler │       │  │
+│   │   └────┬────┘ └────┬────┘ └────┬────┘ └────┬────┘       │  │
+│   │        │           │           │           │             │  │
+│   │        ▼           ▼           ▼           ▼             │  │
+│   │   ┌─────────────────────────────────────────────┐       │  │
+│   │   │              VoiceMode + TTS                 │       │  │
+│   │   │   AudioRecorder + Whisper + Piper (interr.) │       │  │
+│   │   └─────────────────────────────────────────────┘       │  │
+│   └──────────────────────────────────────────────────────────┘  │
+│                                                                  │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Gestos Soportados
-
-### MVP (Minimum Viable Product)
-
-| Gesto | Nombre | Acción | Descripción |
-|:-----:|--------|--------|-------------|
-| ✋ | `OPEN_PALM` | Activar escucha | Mano abierta, 5 dedos visibles. Activa el micrófono. |
-| ✊ | `CLOSED_FIST` | Detener/Enviar | Puño cerrado. Detiene grabación y procesa. |
-| 👍 | `THUMBS_UP` | Confirmar | Pulgar arriba. Confirma y ejecuta el comando. |
-| 👎 | `THUMBS_DOWN` | Cancelar/Rehacer | Pulgar abajo. Cancela y permite re-grabar. |
-| ✌️ | `PEACE` | Pausar sesión | Dos dedos en V. Pausa/resume la detección. |
-
-### Futuros (Post-MVP)
-
-| Gesto | Nombre | Acción |
-|:-----:|--------|--------|
-| 👆 | `POINT_UP` | Scroll arriba en terminal |
-| 👇 | `POINT_DOWN` | Scroll abajo en terminal |
-| 🤙 | `CALL_ME` | Activar modo dictado continuo |
-| 🖐️➡️ | `SWIPE_RIGHT` | Siguiente sugerencia |
-| 🖐️⬅️ | `SWIPE_LEFT` | Sugerencia anterior |
-
----
-
-## Máquina de Estados
+## State Machine
 
 ```
-                                    START
-                                      │
-                                      ▼
-                              ┌───────────────┐
-                              │     IDLE      │
-                              │  (esperando)  │
-                              └───────┬───────┘
-                                      │
-                              detecta ✋ OPEN_PALM
-                                      │
-                                      ▼
-                              ┌───────────────┐
-              ┌───────────────│   LISTENING   │───────────────┐
-              │               │  (grabando)   │               │
-              │               └───────┬───────┘               │
-              │                       │                       │
-      detecta ✌️ PEACE         detecta ✊ FIST          timeout 30s
-              │                       │                       │
-              ▼                       ▼                       │
-      ┌───────────────┐       ┌───────────────┐              │
-      │    PAUSED     │       │  PROCESSING   │              │
-      │  (en pausa)   │       │ (transcribe)  │              │
-      └───────┬───────┘       └───────┬───────┘              │
-              │                       │                       │
-      detecta ✌️ PEACE                │                       │
-              │               ┌───────┴───────┐               │
-              │               ▼               ▼               │
-              │       ┌─────────────┐ ┌─────────────┐         │
-              │       │   CONFIRM   │ │   PREVIEW   │         │
-              │       │  (👍 recib) │ │  (mostrando)│         │
-              │       └──────┬──────┘ └──────┬──────┘         │
-              │              │               │                │
-              │              │       detecta 👍 o 👎          │
-              │              │               │                │
-              │              ▼               ▼                │
-              │       ┌─────────────────────────────┐         │
-              │       │         EXECUTING          │         │
-              │       │    (enviando a Claude)     │         │
-              │       └─────────────┬───────────────┘         │
-              │                     │                         │
-              │                     ▼                         │
-              └────────────────► IDLE ◄───────────────────────┘
-```
-
-### Estados Detallados
-
-| Estado | Descripción | Transiciones Posibles |
-|--------|-------------|----------------------|
-| `IDLE` | Sistema en espera, detectando gestos | → LISTENING (✋) |
-| `LISTENING` | Micrófono activo, grabando audio | → PROCESSING (✊), → PAUSED (✌️), → IDLE (timeout) |
-| `PAUSED` | Detección pausada temporalmente | → LISTENING (✌️) |
-| `PROCESSING` | Transcribiendo audio con Whisper | → PREVIEW (auto) |
-| `PREVIEW` | Mostrando transcripción al usuario | → EXECUTING (👍), → LISTENING (👎), → IDLE (timeout) |
-| `EXECUTING` | Enviando comando a Claude Code | → IDLE (auto) |
-
----
-
-## Stack Tecnológico
-
-### Core
-
-| Tecnología | Versión | Propósito |
-|------------|---------|-----------|
-| Python | 3.11+ | Lenguaje principal |
-| `mcp` | latest | SDK para crear MCP servers |
-| `asyncio` | stdlib | Operaciones asíncronas |
-| `pydantic` | 2.x | Validación de datos y configuración |
-
-### Visión por Computadora
-
-| Tecnología | Propósito |
-|------------|-----------|
-| `opencv-python` | Captura de video de cámara |
-| `mediapipe` | Detección de manos y landmarks |
-| `numpy` | Procesamiento de arrays |
-
-### Integración de Voz (Delegado a VoiceMode)
-
-| Tecnología | Propósito |
-|------------|-----------|
-| VoiceMode MCP | STT/TTS (Whisper, etc.) |
-| Hooks de Claude Code | Integración nativa |
-
-### Utilidades
-
-| Tecnología | Propósito |
-|------------|-----------|
-| `loguru` | Logging estructurado |
-| `python-dotenv` | Variables de entorno |
-| `typer` | CLI para scripts auxiliares |
-
----
-
-## Estructura del Repositorio
-
-```
-gesture-pilot/
-│
-├── README.md                        # Este archivo
-├── LICENSE                          # MIT License
-├── pyproject.toml                   # Configuración del proyecto (Poetry/Hatch)
-├── requirements.txt                 # Dependencias (pip)
-├── .env.example                     # Variables de entorno de ejemplo
-├── .gitignore                       # Archivos ignorados
-│
-├── src/
-│   └── gesture_pilot/
-│       ├── __init__.py              # Package init + version
-│       ├── __main__.py              # Entry point: python -m gesture_pilot
-│       ├── server.py                # MCP Server principal
-│       ├── config.py                # Configuración con Pydantic
-│       │
-│       ├── gesture/                 # Módulo de detección de gestos
-│       │   ├── __init__.py
-│       │   ├── camera.py            # Manejo de cámara OpenCV
-│       │   ├── detector.py          # Detección con MediaPipe
-│       │   ├── classifier.py        # Clasificación de gestos
-│       │   └── gestures.py          # Definiciones de gestos
-│       │
-│       ├── state/                   # Máquina de estados
-│       │   ├── __init__.py
-│       │   ├── machine.py           # StateMachine principal
-│       │   ├── states.py            # Definición de estados
-│       │   └── transitions.py       # Lógica de transiciones
-│       │
-│       ├── integration/             # Integraciones externas
-│       │   ├── __init__.py
-│       │   ├── voicemode.py         # Integración con VoiceMode MCP
-│       │   └── hooks.py             # Hooks de Claude Code
-│       │
-│       └── tools/                   # Herramientas MCP expuestas
-│           ├── __init__.py
-│           └── mcp_tools.py         # Tools que Claude Code consume
-│
-├── tests/                           # Tests
-│   ├── __init__.py
-│   ├── conftest.py                  # Fixtures de pytest
-│   ├── test_gesture/
-│   │   ├── test_detector.py
-│   │   └── test_classifier.py
-│   ├── test_state/
-│   │   └── test_machine.py
-│   └── test_integration/
-│       └── test_voicemode.py
-│
-├── scripts/                         # Scripts de utilidad
-│   ├── calibrate.py                 # Calibración de gestos
-│   ├── test_camera.py               # Verificar cámara
-│   └── demo.py                      # Demo standalone
-│
-├── docs/                            # Documentación adicional
-│   ├── INSTALLATION.md              # Guía de instalación detallada
-│   ├── CONFIGURATION.md             # Opciones de configuración
-│   ├── GESTURES.md                  # Guía de gestos
-│   └── TROUBLESHOOTING.md           # Solución de problemas
-│
-└── assets/                          # Assets del proyecto
-    ├── demo.gif                     # GIF de demostración
-    └── architecture.png             # Diagrama de arquitectura
+                    ┌────────────────┐
+                    │    INACTIVE    │
+                    │       💤       │
+                    │ (no user)      │
+                    └───────┬────────┘
+                            │
+                    face detected
+                            │
+                            ▼
+                    ┌────────────────┐
+       ┌───────────│      IDLE      │───────────┐
+       │           │       ✅       │           │
+       │           │ (ready)        │           │
+       │           └───────┬────────┘           │
+       │                   │                    │
+       │      "Hey Jarvis" or Ctrl+Shift+G      │
+       │                   │                    │
+       │                   ▼                    │
+       │           ┌────────────────┐           │
+       │           │   LISTENING    │           │
+ face lost         │       🎤       │      Escape
+       │           │ (recording)    │           │
+       │           └───────┬────────┘           │
+       │                   │                    │
+       │           3s silence detected          │
+       │                   │                    │
+       │                   ▼                    │
+       │           ┌────────────────┐           │
+       │           │  PROCESSING    │           │
+       │           │       ⏳       │           │
+       │           │ (transcribing) │           │
+       │           └───────┬────────┘           │
+       │                   │                    │
+       │           prompt ready                 │
+       │                   │                    │
+       │                   ▼                    │
+       │           ┌────────────────┐           │
+       └──────────►│ CONVERSATION   │◄──────────┘
+                   │  MODE (30s)    │
+                   │  Auto-listen   │
+                   └────────────────┘
 ```
 
 ---
 
-## MCP Tools Expuestas
+## Conversation Mode
 
-### Tools Principales
+After first activation, the system enters **Conversation Mode**:
+
+- **No wake word needed**: Just keep talking
+- **30 second timeout**: After 30s of inactivity, exits conversation mode
+- **Exit phrases**: Say these to end conversation mode:
+  - "eso es todo jarvis"
+  - "hasta luego jarvis"
+  - "adiós jarvis"
+  - "chao jarvis"
+  - "jarvis salir"
+  - "jarvis stop"
+  - "jarvis detener"
+
+### TTS Interruption
+
+If you speak while Jarvis is talking:
+- TTS stops immediately
+- System switches to LISTENING
+- Your new command takes priority
+
+---
+
+## Components
+
+### 1. MCP Server (`server.py`)
+
+The MCP server exposes tools that Claude Code can call:
 
 ```python
-@mcp.tool()
-async def get_gesture_state() -> GestureState:
-    """
-    Obtiene el estado actual del sistema de gestos.
+# Tools exposed to Claude
+start_gesture_detection()   # Start JarvisAssistant
+stop_gesture_detection()    # Stop JarvisAssistant
+get_gesture_state()         # Get current state + conversation_mode
+submit_voice_prompt()       # Get transcribed voice command
+jarvis_speak(message)       # Text-to-speech (interruptible)
+gesture_health_check()      # Health check
+reset_gesture_state()       # Reset to IDLE
+```
 
-    Returns:
-        GestureState: {
-            "current_state": "IDLE" | "LISTENING" | "PROCESSING" | ...,
-            "last_gesture": "OPEN_PALM" | "CLOSED_FIST" | ...,
-            "is_hand_detected": bool,
-            "confidence": float,
-            "timestamp": datetime
-        }
-    """
+**Cleanup**: Server registers signal handlers (SIGINT, SIGTERM, SIGBREAK) and atexit to ensure proper shutdown.
 
-@mcp.tool()
-async def get_available_gestures() -> list[GestureInfo]:
-    """
-    Lista todos los gestos disponibles y sus acciones.
+### 2. JarvisAssistant (`jarvis.py`)
 
-    Returns:
-        list[GestureInfo]: Lista de gestos con nombre, descripción y acción
-    """
+Main orchestrator:
 
-@mcp.tool()
-async def trigger_action(action: str) -> ActionResult:
-    """
-    Dispara una acción manualmente (útil para testing).
+```python
+class JarvisAssistant:
+    def __init__(
+        self,
+        enable_wake_word=True,    # "Hey Jarvis"
+        enable_hotkey=True,       # Ctrl+Shift+G
+        enable_presence=True,     # Face detection
+        show_preview=False,       # Camera preview window
+    )
 
-    Args:
-        action: "start_listening" | "stop_listening" | "confirm" | "cancel"
+    # Conversation mode
+    _conversation_mode: bool          # Auto-enabled on first activation
+    _conversation_timeout: float      # 30 seconds default
 
-    Returns:
-        ActionResult: Resultado de la acción
-    """
+    def continue_listening()          # Called after prompt processed
+```
 
-@mcp.tool()
-async def set_gesture_enabled(gesture_name: str, enabled: bool) -> bool:
-    """
-    Habilita o deshabilita un gesto específico.
+### 3. Wake Word Detector (`integration/wakeword.py`)
 
-    Args:
-        gesture_name: Nombre del gesto (e.g., "THUMBS_UP")
-        enabled: True para habilitar, False para deshabilitar
-    """
+Whisper-based wake word detection with multiple variants:
 
-@mcp.tool()
-async def calibrate_gesture(gesture_name: str) -> CalibrationResult:
-    """
-    Inicia calibración para un gesto específico del usuario.
+```python
+# Recognized variants (Spanish Whisper transcription)
+wake_words = [
+    "jarvis", "yarvis", "jarvi", "jarriz", "jarris",
+    "carvis", "carves", "charvis", "jarbis", "yarbis",
+]
 
-    Args:
-        gesture_name: Gesto a calibrar
+# Configuration
+chunk_duration = 1.5  # seconds (reduced for lower latency)
+model_size = "tiny"   # Fast detection
+```
 
-    Returns:
-        CalibrationResult: Resultado con instrucciones y status
-    """
+### 4. TTS (`integration/tts.py`)
 
-@mcp.tool()
-async def get_session_stats() -> SessionStats:
-    """
-    Obtiene estadísticas de la sesión actual.
+Piper TTS with interruption support:
 
-    Returns:
-        SessionStats: {
-            "gestures_detected": int,
-            "commands_executed": int,
-            "session_duration": timedelta,
-            "accuracy_rate": float
-        }
-    """
+```python
+class JarvisTTS:
+    def speak(text, block=True)  # Speak text
+    def stop()                    # Interrupt immediately
+    @property
+    def is_speaking -> bool       # Check if speaking
+```
+
+### 5. Presence Detector (`integration/presence.py`)
+
+MediaPipe Face Detection:
+
+```python
+class PresenceChecker:
+    def check(frame) -> bool     # With rate limiting
+    @property
+    def is_present -> bool
+```
+
+### 6. Hotkey Handler (`integration/hotkey.py`)
+
+Global hotkey support (requires `keyboard` library):
+
+```python
+class HotkeyManager:
+    on_toggle_recording: Callable  # Ctrl+Shift+G
+    on_cancel: Callable            # Escape
+    on_stop: Callable              # Ctrl+Shift+Q
 ```
 
 ---
 
-## Integración con VoiceMode MCP
+## Configuration
 
-### Arquitectura de Comunicación
+### Environment Variables
 
-```
-┌─────────────────┐         ┌─────────────────┐         ┌─────────────────┐
-│  GesturePilot   │ ──IPC──→│   VoiceMode     │ ──MCP──→│  Claude Code    │
-│     MCP         │         │      MCP        │         │                 │
-└─────────────────┘         └─────────────────┘         └─────────────────┘
-        │                           │
-        │    Unix Socket /          │
-        │    HTTP localhost         │
-        │                           │
-        └───── Comandos: ───────────┘
-              • start_recording
-              • stop_recording
-              • get_transcription
-```
+```env
+# Camera
+GESTURE_CAMERA_INDEX=0
+GESTURE_CAMERA_WIDTH=640
+GESTURE_CAMERA_HEIGHT=480
 
-### Métodos de Integración
+# Voice
+GESTURE_VOICE_ENABLED=true
+GESTURE_WHISPER_MODEL=base
+GESTURE_WHISPER_LANGUAGE=es
 
-**Opción A: Hooks de Claude Code (Recomendada)**
-```python
-# GesturePilot envía eventos via hooks
-async def on_gesture_detected(gesture: str):
-    if gesture == "OPEN_PALM":
-        # Trigger hook UserPromptSubmit con comando de voz
-        await trigger_hook("start_voice_input")
+# Logging
+GESTURE_LOG_LEVEL=INFO
 ```
 
-**Opción B: Comunicación directa entre MCPs**
-```python
-# GesturePilot llama tools de VoiceMode
-async def activate_voice():
-    result = await voicemode_client.call_tool("start_recording")
-    return result
-```
+### Claude Code MCP Settings
 
-**Opción C: Sistema de eventos compartido**
-```python
-# Ambos MCPs escuchan un event bus
-event_bus.emit("gesture:open_palm")
-# VoiceMode reacciona al evento
-```
-
----
-
-## Configuración
-
-### Variables de Entorno
-
-```bash
-# .env
-
-# Cámara
-GESTURE_CAMERA_INDEX=0              # Índice de cámara (0 = default)
-GESTURE_CAMERA_WIDTH=640            # Ancho de captura
-GESTURE_CAMERA_HEIGHT=480           # Alto de captura
-GESTURE_CAMERA_FPS=30               # Frames por segundo
-
-# Detección
-GESTURE_MIN_DETECTION_CONFIDENCE=0.7    # Confianza mínima para detectar mano
-GESTURE_MIN_TRACKING_CONFIDENCE=0.5     # Confianza mínima para tracking
-GESTURE_HOLD_TIME_MS=500                # Tiempo que debe mantenerse un gesto
-
-# Estados
-GESTURE_LISTENING_TIMEOUT_S=30      # Timeout en estado LISTENING
-GESTURE_PREVIEW_TIMEOUT_S=10        # Timeout en estado PREVIEW
-
-# Integración
-VOICEMODE_SOCKET_PATH=/tmp/voicemode.sock   # Path del socket de VoiceMode
-GESTURE_FEEDBACK_SOUND=true                  # Reproducir sonidos de feedback
-
-# Debug
-GESTURE_DEBUG_WINDOW=false          # Mostrar ventana de debug con landmarks
-GESTURE_LOG_LEVEL=INFO              # Nivel de logging
-```
-
-### Configuración en Claude Code
-
-```jsonc
-// ~/.config/claude-code/settings.json (Linux)
-// ~/Library/Application Support/claude-code/settings.json (macOS)
-
+```json
 {
   "mcpServers": {
     "gesture-pilot": {
-      "command": "python",
-      "args": ["-m", "gesture_pilot"],
-      "env": {
-        "GESTURE_CAMERA_INDEX": "0",
-        "GESTURE_DEBUG_WINDOW": "false",
-        "GESTURE_LOG_LEVEL": "INFO"
-      }
-    },
-    "voicemode": {
-      "command": "voicemode",
-      "args": ["--local"],
-      "env": {
-        "WHISPER_MODEL": "base"
-      }
+      "command": "cmd.exe",
+      "args": [
+        "/c",
+        "cd /d C:\\path\\to\\GesturePilot && .venv-win\\Scripts\\python.exe -m gesture_pilot"
+      ]
     }
   }
 }
@@ -479,311 +264,32 @@ GESTURE_LOG_LEVEL=INFO              # Nivel de logging
 
 ---
 
-## Flujo de Uso Completo
+## Dependencies
 
-### Escenario: Usuario programa de pie
-
-```
-┌────────────────────────────────────────────────────────────────────────────┐
-│ PASO 1: Inicio                                                              │
-├────────────────────────────────────────────────────────────────────────────┤
-│                                                                            │
-│  Usuario: Abre terminal, ejecuta `claude`                                  │
-│  Sistema: GesturePilot MCP inicia, cámara activa                          │
-│  Estado:  IDLE (indicador verde en terminal)                              │
-│                                                                            │
-└────────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────────┐
-│ PASO 2: Activar voz                                                        │
-├────────────────────────────────────────────────────────────────────────────┤
-│                                                                            │
-│  Usuario: Levanta mano abierta ✋ frente a cámara                          │
-│  Sistema: Detecta gesto OPEN_PALM                                         │
-│           Reproduce beep de confirmación                                   │
-│           Activa micrófono via VoiceMode                                  │
-│  Estado:  LISTENING (indicador azul parpadeando)                          │
-│                                                                            │
-│  Terminal: [🎤 Escuchando... habla tu comando]                            │
-│                                                                            │
-└────────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────────┐
-│ PASO 3: Dictar comando                                                     │
-├────────────────────────────────────────────────────────────────────────────┤
-│                                                                            │
-│  Usuario: "Crea una función en Python que valide direcciones de email     │
-│            usando expresiones regulares"                                   │
-│  Sistema: VoiceMode captura audio                                         │
-│           VAD detecta fin de habla                                        │
-│  Estado:  LISTENING                                                       │
-│                                                                            │
-└────────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────────┐
-│ PASO 4: Finalizar grabación                                                │
-├────────────────────────────────────────────────────────────────────────────┤
-│                                                                            │
-│  Usuario: Cierra el puño ✊                                                │
-│  Sistema: Detecta gesto CLOSED_FIST                                       │
-│           Detiene grabación                                                │
-│           Envía audio a Whisper para transcripción                        │
-│  Estado:  PROCESSING (indicador amarillo)                                 │
-│                                                                            │
-│  Terminal: [⏳ Procesando audio...]                                        │
-│                                                                            │
-└────────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────────┐
-│ PASO 5: Confirmar transcripción                                            │
-├────────────────────────────────────────────────────────────────────────────┤
-│                                                                            │
-│  Sistema: Muestra transcripción en terminal                               │
-│  Estado:  PREVIEW                                                         │
-│                                                                            │
-│  Terminal: ┌──────────────────────────────────────────────────────────┐   │
-│            │ 📝 Transcripción:                                        │   │
-│            │ "Crea una función en Python que valide direcciones de   │   │
-│            │  email usando expresiones regulares"                     │   │
-│            │                                                          │   │
-│            │ 👍 Confirmar  │  👎 Re-grabar  │  ⏱️ Timeout: 10s       │   │
-│            └──────────────────────────────────────────────────────────┘   │
-│                                                                            │
-│  Usuario: Hace pulgar arriba 👍                                           │
-│  Sistema: Detecta gesto THUMBS_UP                                         │
-│                                                                            │
-└────────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────────┐
-│ PASO 6: Ejecutar                                                           │
-├────────────────────────────────────────────────────────────────────────────┤
-│                                                                            │
-│  Sistema: Envía prompt a Claude Code                                      │
-│  Estado:  EXECUTING → IDLE                                                │
-│                                                                            │
-│  Terminal: [Claude Code procesando...]                                    │
-│                                                                            │
-│            ```python                                                       │
-│            import re                                                       │
-│                                                                            │
-│            def validate_email(email: str) -> bool:                        │
-│                pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]..  │
-│                return bool(re.match(pattern, email))                       │
-│            ```                                                             │
-│                                                                            │
-│  Estado:  IDLE (listo para siguiente comando)                             │
-│                                                                            │
-└────────────────────────────────────────────────────────────────────────────┘
-```
+| Package | Version | Purpose |
+|---------|---------|---------|
+| `mcp` | >=1.0.0 | MCP server SDK |
+| `opencv-python` | >=4.8.0 | Camera capture |
+| `mediapipe` | >=0.10.0 | Face detection |
+| `faster-whisper` | >=1.0.0 | Speech-to-text |
+| `sounddevice` | >=0.4.6 | Audio I/O |
+| `keyboard` | >=0.13.5 | Global hotkey |
+| `piper-tts` | - | Voice responses |
+| `pydantic` | >=2.0.0 | Configuration |
+| `loguru` | >=0.7.0 | Logging |
 
 ---
 
-## Requisitos del Sistema
+## Version History
 
-### Hardware Mínimo
-
-| Componente | Requisito | Recomendado |
-|------------|-----------|-------------|
-| CPU | Cualquier x64 con AVX | Intel i5/AMD Ryzen 5+ |
-| RAM | 4 GB | 8 GB+ |
-| Cámara | 480p USB/integrada | 720p+ con buen bajo luz |
-| Micrófono | Cualquiera | Direccional o headset |
-| GPU | No requerida | NVIDIA para Whisper acelerado |
-
-### Software
-
-| Requisito | Versión |
-|-----------|---------|
-| Python | 3.11+ |
-| pip | 21.0+ |
-| Claude Code | Latest |
-| VoiceMode MCP | Latest (opcional pero recomendado) |
-
-### Dependencias del Sistema Operativo
-
-**Ubuntu/Debian:**
-```bash
-sudo apt update
-sudo apt install -y \
-    python3-dev \
-    python3-pip \
-    libgl1-mesa-glx \
-    libglib2.0-0 \
-    v4l-utils           # Para verificar cámaras
-```
-
-**macOS:**
-```bash
-brew install python@3.11
-# Permisos de cámara se solicitan automáticamente
-```
-
-**Windows (WSL2):**
-```bash
-# En WSL2, necesitas pasar la cámara USB
-# Instalar usbipd-win en Windows
-# Luego en WSL:
-sudo apt install linux-tools-generic hwdata
-```
-
----
-
-## Instalación
-
-### Paso 1: Clonar repositorio
-
-```bash
-git clone https://github.com/tu-usuario/gesture-pilot.git
-cd gesture-pilot
-```
-
-### Paso 2: Crear entorno virtual
-
-```bash
-python -m venv .venv
-source .venv/bin/activate  # Linux/macOS
-# o
-.venv\Scripts\activate     # Windows
-```
-
-### Paso 3: Instalar dependencias
-
-```bash
-pip install -e .
-# o con dependencias de desarrollo
-pip install -e ".[dev]"
-```
-
-### Paso 4: Verificar cámara
-
-```bash
-python scripts/test_camera.py
-```
-
-### Paso 5: Configurar Claude Code
-
-```bash
-# Agregar a settings.json
-claude config set mcpServers.gesture-pilot.command "python"
-claude config set mcpServers.gesture-pilot.args '["-m", "gesture_pilot"]'
-```
-
-### Paso 6: (Opcional) Instalar VoiceMode
-
-```bash
-pip install voicemode-mcp
-# Configurar en Claude Code
-```
-
----
-
-## Fases de Desarrollo
-
-### Fase 1: Foundation (Semana 1)
-- [x] Crear estructura del repositorio
-- [ ] Configurar pyproject.toml con dependencias
-- [ ] Implementar MCP server skeleton
-- [ ] Tool básica de health check
-- [ ] Tests de infraestructura
-
-### Fase 2: Camera & Detection (Semana 2)
-- [ ] Integrar OpenCV para captura de cámara
-- [ ] Implementar MediaPipe Hands
-- [ ] Detectar presencia de mano
-- [ ] Extraer landmarks de dedos
-- [ ] Tests de detección
-
-### Fase 3: Gesture Classification (Semana 3)
-- [ ] Implementar clasificador de gestos MVP
-- [ ] Gestos: OPEN_PALM, CLOSED_FIST, THUMBS_UP, THUMBS_DOWN
-- [ ] Lógica de "hold time" (mantener gesto X ms)
-- [ ] Tests de clasificación
-
-### Fase 4: State Machine (Semana 4)
-- [ ] Implementar máquina de estados
-- [ ] Estados: IDLE, LISTENING, PROCESSING, PREVIEW, EXECUTING
-- [ ] Transiciones basadas en gestos
-- [ ] Timeouts y manejo de errores
-- [ ] Tests de estados
-
-### Fase 5: MCP Integration (Semana 5)
-- [ ] Exponer tools MCP completas
-- [ ] Integración con VoiceMode MCP
-- [ ] Hooks de Claude Code
-- [ ] Feedback visual/sonoro
-- [ ] Tests de integración
-
-### Fase 6: Polish & Documentation (Semana 6)
-- [ ] Script de calibración personalizada
-- [ ] Documentación completa
-- [ ] Demo GIF/video
-- [ ] CI/CD con GitHub Actions
-- [ ] Release v1.0.0
-
----
-
-## Roadmap Post-MVP
-
-### v1.1 - Gestos Avanzados
-- Gestos de swipe (izquierda/derecha)
-- Scroll con índice arriba/abajo
-- Gesto de "zoom" (pinch)
-
-### v1.2 - Personalización
-- Calibración por usuario
-- Gestos personalizados
-- Perfiles guardados
-
-### v1.3 - Feedback Visual
-- Overlay en pantalla mostrando gesto detectado
-- Indicadores de estado visuales
-- Mini ventana de preview de cámara
-
-### v2.0 - Multi-Modal
-- Integración con eye-tracking
-- Comandos combinados (gesto + voz simultáneo)
-- Soporte multi-cámara
-
----
-
-## Contribuir
-
-1. Fork el repositorio
-2. Crea una rama: `git checkout -b feature/mi-feature`
-3. Commit cambios: `git commit -am 'Add: mi feature'`
-4. Push: `git push origin feature/mi-feature`
-5. Abre un Pull Request
-
----
-
-## Licencia
-
-MIT License - ver [LICENSE](LICENSE)
-
----
-
-## Agradecimientos
-
-- [MediaPipe](https://mediapipe.dev/) - Detección de manos
-- [VoiceMode MCP](https://github.com/mbailey/voicemode) - Integración de voz
-- [Claude Code](https://claude.ai/code) - El mejor coding assistant
-- [MCP Protocol](https://modelcontextprotocol.io/) - El estándar que hace esto posible
-
----
-
-## Links
-
-- **Repositorio**: https://github.com/tu-usuario/gesture-pilot
-- **Issues**: https://github.com/tu-usuario/gesture-pilot/issues
-- **Documentación**: https://gesture-pilot.dev (próximamente)
+| Version | Date | Changes |
+|---------|------|---------|
+| 0.1.0 | 2026-01-14 | Initial release with hand gestures |
+| 0.2.0 | 2026-01-16 | Jarvis voice control (wake word + hotkey) |
+| 0.2.1 | 2026-01-16 | Conversation mode, TTS interruption, cleanup handlers |
 
 ---
 
 <p align="center">
-  <b>GesturePilot</b> - Programa con las manos, no en el teclado
+  <b>GesturePilot</b> - "Hey Jarvis, write some code"
 </p>

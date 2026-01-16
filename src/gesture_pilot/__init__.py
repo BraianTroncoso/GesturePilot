@@ -1,31 +1,30 @@
 """
-GesturePilot - Control Claude Code with hand gestures.
+GesturePilot - Jarvis Voice Control for Claude Code.
 
-Este archivo __init__.py hace dos cosas importantes:
-1. Convierte la carpeta gesture_pilot/ en un "paquete" importable
-2. Define qué se exporta cuando alguien hace "import gesture_pilot"
+Control Claude Code with your voice:
+- Say "Hey Jarvis" to activate
+- Or press Ctrl+Shift+G
+- Speak your command
+- Wait 3 seconds of silence
+- Claude executes it
 
-¿Por qué definir __version__ aquí?
-- Es la convención de Python para exponer la versión del paquete
-- Permite hacer: import gesture_pilot; print(gesture_pilot.__version__)
-- Herramientas como pip pueden leerla
+Example:
+    /jarvis → activates Jarvis mode
+    "Hey Jarvis, crea una función que valide emails"
+    → Claude creates the function
 """
 
-# La versión del paquete - mantenla sincronizada con pyproject.toml
-__version__ = "0.1.0"
+__version__ = "0.2.1"
 
-# Importar el Controller para fácil acceso
-from gesture_pilot.controller import (
-    GesturePilotController,
-    ControllerStatus,
-    ControllerStats,
+from gesture_pilot.jarvis import (
+    JarvisAssistant,
+    JarvisState,
+    JarvisStats,
 )
 
-# __all__ define qué se exporta cuando alguien hace "from gesture_pilot import *"
-# Es buena práctica definirlo explícitamente
 __all__ = [
     "__version__",
-    "GesturePilotController",
-    "ControllerStatus",
-    "ControllerStats",
+    "JarvisAssistant",
+    "JarvisState",
+    "JarvisStats",
 ]

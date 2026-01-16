@@ -141,6 +141,7 @@ class GesturePilotController:
         voice_enabled: bool | None = None,
         show_preview: bool | None = None,
         camera_mirror: bool | None = None,
+        enable_hotkey: bool = True,  # Habilitar Ctrl+Shift+G
     ):
         """
         Inicializa el controller.
@@ -152,6 +153,7 @@ class GesturePilotController:
             voice_enabled: Habilitar grabación/transcripción de voz
             show_preview: Mostrar ventana de preview (default: settings.show_preview)
             camera_mirror: Aplicar espejo horizontal (default: settings.camera_mirror)
+            enable_hotkey: Habilitar Ctrl+Shift+G para activar grabación
         """
         # Configuración
         self._camera_index = camera_index or settings.camera_index
@@ -160,6 +162,7 @@ class GesturePilotController:
         self._voice_enabled = voice_enabled if voice_enabled is not None else settings.voice_enabled
         self._show_preview = show_preview if show_preview is not None else settings.show_preview
         self._camera_mirror = camera_mirror if camera_mirror is not None else settings.camera_mirror
+        self._enable_hotkey = enable_hotkey
 
         # Componentes (se inicializan en start())
         self._camera: Camera | None = None
@@ -172,6 +175,18 @@ class GesturePilotController:
         self._voice_mode: VoiceMode | None = None
         if self._voice_enabled:
             self._voice_mode = VoiceMode()
+
+        # Hotkey Manager
+        self._hotkey_manager = None
+        if self._enable_hotkey:
+            try:
+                from gesture_pilot.integration.hotkey import HotkeyManager
+                self._hotkey_manager = HotkeyManager()
+                self._hotkey_manager.on_toggle_recording = self._on_hotkey_toggle
+                self._hotkey_manager.on_cancel = self._on_hotkey_cancel
+                logger.info("Hotkey support enabled (Ctrl+Shift+G)")
+            except Exception as e:
+                logger.warning(f"Hotkey support disabled: {e}")
 
         # Estado del controller
         self._status = ControllerStatus.STOPPED
@@ -201,7 +216,8 @@ class GesturePilotController:
 
         logger.info(
             f"GesturePilotController initialized "
-            f"(voice={self._voice_enabled}, preview={self._show_preview}, mirror={self._camera_mirror})"
+            f"(voice={self._voice_enabled}, preview={self._show_preview}, "
+            f"mirror={self._camera_mirror}, hotkey={self._enable_hotkey})"
         )
 
     # =========================================================================
@@ -441,11 +457,17 @@ class GesturePilotController:
 
     def _write_prompt_file(self, prompt: str) -> None:
         """
-        Auto-escribe el prompt en la terminal de Claude Code y lo envía.
+        Guarda el prompt para que Claude lo obtenga via submit_voice_prompt.
+
+        En modo /jarvis, Claude llama submit_voice_prompt automáticamente
+        después de cada respuesta. No necesitamos pyautogui ni clipboard.
+
+        El prompt ya está en self._stats.pending_prompt.
+        Claude lo obtendrá llamando submit_voice_prompt.
         """
         import os
 
-        # Escribir a archivo (backup)
+        # Escribir a archivo (backup, útil para debug)
         prompt_file = os.path.join(
             os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
             "gesture_prompt.txt"
@@ -456,72 +478,44 @@ class GesturePilotController:
         except Exception as e:
             logger.error(f"Failed to write prompt file: {e}")
 
-        # Auto-escribir y enviar usando pyautogui
-        try:
-            import pyautogui
-            import pyperclip
-            import ctypes
-            from ctypes import wintypes
+        # El prompt está listo - Claude lo obtendrá via MCP
+        logger.info(f"📋 Prompt ready for Claude: '{prompt[:50]}...'")
+        logger.info("   → Use /jarvis mode or call submit_voice_prompt to retrieve")
 
-            # Obtener la ventana del proceso padre (terminal de Claude Code)
-            parent_pid = os.getppid()
-            logger.info(f"🔍 Looking for window of parent PID: {parent_pid}")
+    # =========================================================================
+    # Hotkey Handlers
+    # =========================================================================
 
-            # Usar Windows API para encontrar ventana por PID
-            user32 = ctypes.windll.user32
+    def _on_hotkey_toggle(self) -> None:
+        """Callback cuando se presiona Ctrl+Shift+G."""
+        if not self._voice_mode:
+            logger.warning("Voice mode not enabled")
+            return
 
-            target_hwnd = None
+        current_state = self._state_machine.current_state if self._state_machine else State.IDLE
 
-            def enum_callback(hwnd, lparam):
-                nonlocal target_hwnd
-                pid = wintypes.DWORD()
-                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-                if pid.value == parent_pid and user32.IsWindowVisible(hwnd):
-                    target_hwnd = hwnd
-                    return False  # Stop enumeration
-                return True
+        if current_state == State.IDLE:
+            # Activar grabación
+            logger.info("🎤 Hotkey: Starting voice recording...")
+            if self._state_machine:
+                self._state_machine.handle_gesture(GestureType.OPEN_PALM)
+            self._start_voice_recording()
+        elif current_state == State.LISTENING:
+            # Detener grabación manualmente (procesar)
+            logger.info("🎤 Hotkey: Stopping voice recording...")
+            self._on_silence_detected()
 
-            WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
-            user32.EnumWindows(WNDENUMPROC(enum_callback), 0)
+    def _on_hotkey_cancel(self) -> None:
+        """Callback cuando se presiona Escape."""
+        current_state = self._state_machine.current_state if self._state_machine else State.IDLE
 
-            if target_hwnd:
-                # Activar la ventana encontrada
-                user32.SetForegroundWindow(target_hwnd)
-                time.sleep(0.3)
-                logger.info(f"📺 Focused parent window (hwnd: {target_hwnd})")
-            else:
-                logger.warning("Parent window not found, trying Alt+Tab")
-                pyautogui.hotkey('alt', 'tab')
-                time.sleep(0.3)
-
-            # Copiar al clipboard y pegar
-            pyperclip.copy(prompt)
-            pyautogui.hotkey('ctrl', 'v')
-
-            # Pequeña pausa y enviar con Enter
-            time.sleep(0.2)
-            pyautogui.press('enter')
-
-            logger.info(f"🚀 Prompt auto-sent: '{prompt[:50]}...'")
-
-            # Volver a enfocar la ventana de preview
-            time.sleep(0.3)
-            preview_hwnd = user32.FindWindowW(None, "GesturePilot")
-            if preview_hwnd:
-                user32.SetForegroundWindow(preview_hwnd)
-                logger.info("📺 Refocused preview window")
-
-        except Exception as e:
-            logger.error(f"Failed to auto-send prompt: {e}")
-            # Fallback: copiar al clipboard y notificar
-            try:
-                import pyperclip
-                pyperclip.copy(prompt)
-                logger.info("📋 Prompt copied to clipboard (auto-send failed)")
-                import winsound
-                winsound.MessageBeep(winsound.MB_ICONHAND)
-            except Exception:
-                pass
+        if current_state == State.LISTENING:
+            logger.info("❌ Hotkey: Canceling recording...")
+            if self._voice_mode and self._voice_mode.is_recording:
+                self._voice_mode._recorder.on_silence = None
+                self._voice_mode.stop_recording()
+            if self._state_machine:
+                self._state_machine.reset()
 
     # =========================================================================
     # Control
@@ -558,6 +552,10 @@ class GesturePilotController:
                 daemon=True,  # Se detiene cuando el programa principal termina
             )
             self._thread.start()
+
+            # Iniciar hotkey manager si está habilitado
+            if self._hotkey_manager:
+                self._hotkey_manager.start()
 
             self._set_status(ControllerStatus.RUNNING)
             logger.info("Controller started successfully")
@@ -630,6 +628,10 @@ class GesturePilotController:
 
     def _cleanup(self) -> None:
         """Limpia recursos."""
+        # Detener hotkey manager
+        if self._hotkey_manager:
+            self._hotkey_manager.stop()
+
         if self._detector:
             self._detector.close()
             self._detector = None
