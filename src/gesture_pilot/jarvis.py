@@ -590,18 +590,14 @@ class JarvisAssistant:
             # Confirmar con voz
             self._jarvis_tts.speak("Entendido", block=False)
 
-            # En modo conversación: volver a escuchar automáticamente después de un delay
-            # El delay permite que Claude procese y responda primero
+            # En modo conversación: NO activamos grabación automática
+            # El usuario debe decir "Hey Jarvis" o presionar Ctrl+Shift+G
+            # Esto evita grabar silencio innecesariamente
             if self._conversation_mode:
-                logger.info("🔄 Conversation mode: will listen again after response")
-                # No activamos inmediatamente - el MCP server lo hará después de que Claude responda
+                logger.info("🔄 Conversation mode active - waiting for next activation")
         else:
             logger.warning("No speech detected")
-            self._jarvis_tts.speak("No escuché nada", block=False)
-
-            # En modo conversación, igual volvemos a escuchar
-            if self._conversation_mode:
-                self._schedule_next_listen()
+            # No decimos nada para no molestar
 
         self._set_state(JarvisState.IDLE)
 

@@ -156,8 +156,15 @@ class GestureSettings(BaseSettings):
     # =========================================================================
 
     whisper_model: str = Field(
-        default="base",
-        description="Modelo de Whisper: tiny, base, small, medium, large",
+        default="small",
+        description="Modelo de Whisper: tiny, base, small, medium, large (small recomendado)",
+    )
+
+    silence_timeout: float = Field(
+        default=2.0,
+        description="Segundos de silencio para finalizar grabación (2.0 recomendado)",
+        ge=1.0,
+        le=10.0,
     )
 
     whisper_language: str = Field(

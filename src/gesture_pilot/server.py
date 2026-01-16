@@ -378,10 +378,8 @@ async def handle_submit_prompt() -> dict:
 
     prompt = j.get_and_clear_pending_prompt()
 
-    # En modo conversación, programar la siguiente escucha
-    # Se activa después de un pequeño delay para permitir que Claude procese
-    if j.in_conversation_mode:
-        j.continue_listening()
+    # NO activamos grabación automática para evitar grabar silencio
+    # El usuario debe decir "Hey Jarvis" o Ctrl+Shift+G para cada comando
 
     return {
         "success": True,

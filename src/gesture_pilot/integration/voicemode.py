@@ -79,8 +79,8 @@ class AudioRecorder:
         self,
         sample_rate: int | None = None,
         channels: int | None = None,
-        silence_timeout: float = 3.0,
-        silence_threshold: float = 0.01,
+        silence_timeout: float | None = None,
+        silence_threshold: float = 0.02,  # Subido para menos falsos positivos
     ):
         """
         Inicializa el grabador con VAD.
@@ -88,12 +88,12 @@ class AudioRecorder:
         Args:
             sample_rate: Frecuencia de muestreo (default: settings.audio_sample_rate)
             channels: Número de canales (default: settings.audio_channels)
-            silence_timeout: Segundos de silencio para disparar callback (default: 3.0)
-            silence_threshold: Umbral de volumen para considerar silencio (default: 0.01)
+            silence_timeout: Segundos de silencio (default: settings.silence_timeout)
+            silence_threshold: Umbral de volumen para silencio (default: 0.02)
         """
         self.sample_rate = sample_rate or settings.audio_sample_rate
         self.channels = channels or settings.audio_channels
-        self.silence_timeout = silence_timeout
+        self.silence_timeout = silence_timeout or settings.silence_timeout
         self.silence_threshold = silence_threshold
 
         self._recording = False
